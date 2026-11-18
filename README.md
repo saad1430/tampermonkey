@@ -183,6 +183,7 @@ This repo also contains a few personal-use scripts:
 - `yts-enhancer.user.js` — Extra enhancements for YTS pages
 - `daily-visit-manager.user.js` — Opens configured URLs once per day after your first click or keypress on any page; manage the list, domain vs exact URL matching, and a pause timer from a floating panel
 - `downloader-frontend.user.js` - Opens example.com#downloader and lists movie or TV episode download links. (Can be integrated into `movies-tv-series.user.js` later)
+- `whatsapp-chatlist-fix.user.js` — Lets you set a custom WhatsApp Web chat-list width (20–55%) via the Tampermonkey menu, saved between visits
 
 These are personal backups and not actively maintained or documented.
 
