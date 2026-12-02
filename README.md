@@ -2,7 +2,7 @@
 
 > A Tampermonkey userscript that surfaces streaming links, torrent options, trailers, and metadata for any movie or TV show — right from your **Google**, **Bing**, **Brave**, or **DuckDuckGo** search results, **IMDb**, **Trakt**, **Simkl**, **Letterboxd**, **TMDb** title pages, or **YTS**.
 
-**Current version:** `1.12.0` (see `@version` in [`movies-tv-series.user.js`](movies-tv-series.user.js)) &nbsp;|&nbsp; **Author:** [Saad1430](https://github.com/saad1430) &nbsp;|&nbsp; **License:** [MIT](LICENSE) &nbsp;|&nbsp; **[Disclaimer](DISCLAIMER.md)**
+**Current version:** `1.12.1` (see `@version` in [`movies-tv-series.user.js`](movies-tv-series.user.js)) &nbsp;|&nbsp; **Author:** [Saad1430](https://github.com/saad1430) &nbsp;|&nbsp; **License:** [MIT](LICENSE) &nbsp;|&nbsp; **[Disclaimer](DISCLAIMER.md)**
 
 ---
 
@@ -15,6 +15,7 @@ On **Google**, **Bing**, **Brave**, and **DuckDuckGo**, the script can automatic
 - **Frontend links** — full-featured movie sites
 - **Torrent links** — direct magnet links from YTS, plus shortcuts to torrent sites
 - **Stremio deep-link** — opens the title in [Stremio Web](https://web.stremio.com) by default, or in the desktop app (v4 stable / v5 beta deep-link formats)
+- **Download link** — a.111477.xyz directory shortcut
 - **Trakt / Simkl / Letterboxd links** — jump straight to the title on [Trakt](https://app.trakt.tv), [Simkl](https://simkl.com), or [Letterboxd](https://letterboxd.com)
 - **Watch Trailer** — plays the official YouTube trailer in a popup
 - **Content rating** — fetches the certification (e.g. PG-13, TV-MA)
@@ -100,6 +101,7 @@ You can also switch layouts directly from the card itself: a tiny four-button gr
 | Open links in new tab | All links in the info card open in a new tab (on by default) |
 | YTS Direct Magnets | Pulls live magnet links directly from YTS (movies only) |
 | "Open in Stremio" link | Shows the Stremio shortcut; choose **Web** (default, `web.stremio.com`) or **Desktop app**, and when App is selected pick **v4 (stable, default)** or **v5 (beta)** deep-link format |
+| Download link | 111477 directory link (on by default) |
 | Trakt link | Adds a direct app.trakt.tv link under the IMDb ID |
 | Simkl link | Adds an optional Simkl search shortcut next to the IMDb ID in the card |
 | Letterboxd link | Adds a Letterboxd shortcut next to Trakt/Simkl for **movies** only (`/imdb/{id}` or `/tmdb/{id}` redirect) |

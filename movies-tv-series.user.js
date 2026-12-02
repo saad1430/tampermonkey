@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Movie/TV Shows Links Aggregator
 // @namespace    http://tampermonkey.net/
-// @version      1.12.0
+// @version      1.12.1
 // @description  Shows TMDb/IMDb IDs, optional streaming/torrent links, and includes a Shift+R settings panel to toggle features.
 // @icon         https://raw.githubusercontent.com/saad1430/tampermonkey/refs/heads/main/icons/movies-tv-shows-search-100.png
 // @author       Saad1430
@@ -197,6 +197,7 @@
     enableStremioLink: false,
     stremioLinkMode: 'web',       // 'web' | 'app' — how "Open in Stremio" opens (default: web.stremio.com)
     stremioAppVersion: 'v4',      // 'v4' | 'v5' — only used when stremioLinkMode === 'app' (default: stable v4)
+    enableDownloadLink: true,     // a.111477.xyz movie / TV-season download directory link
     enableTraktLink: true,
     enableSimklLink: true,
     enableLetterboxdLink: true,
@@ -540,6 +541,7 @@
       <li>Updated links to FMHY recommendations</li>
       <li><strong>Stremio:</strong> choose Web, or Desktop app</li>
       <li><strong>Letterboxd:</strong> ▶ Watch Now on film pages (Shift+P works too)</li>
+      <li><strong>Download link:</strong> 111477 directory</li>
     </ul>
   `;
 
@@ -1765,7 +1767,8 @@
           ${checkbox('enableTorrentSiteShortcuts', 'Torrent sites', SETTINGS.enableTorrentSiteShortcuts)}
           ${checkbox('openLinksInNewTab', 'Open links in new tab', SETTINGS.openLinksInNewTab)}
           ${checkbox('enableYtsTorrents', 'YTS Direct Magnets (Movies only)', SETTINGS.enableYtsTorrents)}
-          ${checkbox('enableStremioLink', '"Open in Stremio" link', SETTINGS.enableStremioLink)}
+          ${checkbox('enableDownloadLink', 'Direct Download link', SETTINGS.enableDownloadLink)}
+          ${checkbox('enableStremioLink', 'Stremio link', SETTINGS.enableStremioLink)}
           ${displayRadios('stremioLinkMode', 'Stremio open via', [
             { value: 'web', label: 'Web' },
             { value: 'app', label: 'App' },
@@ -2311,8 +2314,8 @@
     let h = href.replace(/\?\?+/g, '?');
     let u;
     try { u = new URL(h); } catch { return href; }
-    /* Stremio deep-links are rebuilt via buildStremioDetailHref on episode change — don't mutate here. */
-    if (u.protocol === 'stremio:' || /^web\.stremio\.com$/i.test(u.hostname)) return href;
+    /* Stremio / download deep-links are rebuilt on episode change — don't mutate here. */
+    if (u.protocol === 'stremio:' || /^web\.stremio\.com$/i.test(u.hostname) || /^a\.111477\.xyz$/i.test(u.hostname)) return href;
     const qs = u.searchParams;
     const sxe = `s${String(s).padStart(2, '0')}e${String(e).padStart(2, '0')}`;
 
@@ -2477,6 +2480,28 @@
   }
 
   /**
+   * a.111477.xyz download directory:
+   *   movies → /movies/{Title} ({Year})
+   *   tv     → /tvs/{Title}/Season {N}/
+   */
+  function buildDownloadHref(vidType, title, date, seasonNumber) {
+    const cleanTitle = String(title || '').trim();
+    if (!cleanTitle) return '';
+    const yearMatch = String(date || '').match(/\b(19|20)\d{2}\b/);
+    const year = yearMatch ? yearMatch[0] : '';
+    if (vidType === 'movie') {
+      const name = year ? `${cleanTitle} (${year})` : cleanTitle;
+      return `https://a.111477.xyz/movies/${encodeURIComponent(name)}`;
+    }
+    if (vidType === 'tv') {
+      const sRaw = seasonNumber != null && seasonNumber !== '' ? Number(seasonNumber) : NaN;
+      const season = Number.isFinite(sRaw) && sRaw >= 0 ? sRaw : 1;
+      return `https://a.111477.xyz/tvs/${encodeURIComponent(cleanTitle)}/${encodeURIComponent(`Season ${season}`)}/`;
+    }
+    return '';
+  }
+
+  /**
    * Stremio detail URL — episode-aware for TV when season & episode are known.
    * Modes: web (default), app+v4 (stable double-slash), app+v5 (SDK triple-slash).
    */
@@ -2527,7 +2552,7 @@
    * -------------------------------------------------- */
 
   function buildHeaderHtml(ctx) {
-    const { tmdbID, vidType, imdb, traktUrls, letterboxdHref, stremioHref } = ctx;
+    const { tmdbID, vidType, imdb, traktUrls, letterboxdHref, stremioHref, downloadHref } = ctx;
     const metaLinks = [
       SETTINGS.enableTraktLink && traktUrls?.direct
         ? `<a href="${traktUrls.direct}" ${linkTargetAttr()} style="color:#ff6f00;font-weight:bold;margin-left:4px;">(Trakt${linkExternalTabArrow()})</a>`
@@ -2539,6 +2564,13 @@
         ? `<a href="${letterboxdHref}" ${linkTargetAttr()} style="color:#00e054;font-weight:bold;margin-left:4px;">(Letterboxd${linkExternalTabArrow()})</a>`
         : '',
     ].filter(Boolean).join('');
+    /* Download sits under Stremio when that link is on; otherwise still in the header above body/frontend links. */
+    const stremioRow = SETTINGS.enableStremioLink && imdb
+      ? `<div style="margin-top:6px;"><a href="${stremioHref}" data-tm-stremio="1" ${SETTINGS.stremioLinkMode === 'web' ? `${linkTargetAttr()} ` : ''}${accentStyle()}>Open in Stremio${linkExternalTabArrow()}</a></div>`
+      : '';
+    const downloadRow = SETTINGS.enableDownloadLink && downloadHref
+      ? `<div style="margin-top:6px;"><a href="${downloadHref}" data-tm-download="1" ${linkTargetAttr()} ${accentStyle()}>⬇️ Download${linkExternalTabArrow()}</a></div>`
+      : '';
     return `
         <div>
           <strong>TMDb ID:</strong>
@@ -2552,7 +2584,8 @@
                     <a href="https://www.imdb.com/title/${imdb}/parentalguide" ${linkTargetAttr()} style="color:rgb(226,182,22);font-weight:bold;">(Parental Guide${linkExternalTabArrow()})</a>` : ''}
           ${metaLinks ? `<span style="margin-left:6px;">${metaLinks}</span>` : ''}
         </div>
-        ${SETTINGS.enableStremioLink && imdb ? `<div style="margin-top:6px;"><a href="${stremioHref}" data-tm-stremio="1" ${SETTINGS.stremioLinkMode === 'web' ? `${linkTargetAttr()} ` : ''}${accentStyle()}>Open in Stremio${linkExternalTabArrow()}</a></div>` : ''}`;
+        ${stremioRow}
+        ${downloadRow}`;
   }
 
   /** YTS magnets — bespoke, movies-only, depends on torrents payload. */
@@ -2733,6 +2766,12 @@
       hasSpecifiedSeason ? season_number : null,
       hasSpecifiedEpisode ? episode_number : null,
     );
+    const downloadHref = buildDownloadHref(
+      vidType,
+      title,
+      date,
+      Type === 'tv' ? (hasSpecifiedSeason ? season_number : 1) : null,
+    );
 
     /* Preserve the prior peekSubmode so re-renders keep the user's expanded state. */
     const prevPeek = lastInfoCardRender ? lastInfoCardRender.peekSubmode : null;
@@ -2766,7 +2805,7 @@
     const ctx = {
       tmdbID, title, date, tmdbYear, torrentSearchTitle, Type, vidType, vidType1337, ET_cat,
       query, smashQuery, multiQuery, riveQuery, sxe, knabenCategory, extCategory,
-      imdb, traktUrls, letterboxdHref, stremioHref,
+      imdb, traktUrls, letterboxdHref, stremioHref, downloadHref,
       ytsTorrentPageUrl,
     };
 
@@ -3031,7 +3070,7 @@
                 const anchors = Array.from(detailsDiv.querySelectorAll('a[href]'));
                 anchors.forEach(a => {
                   try {
-                    if (a.matches('a[data-tm-stremio="1"]')) return;
+                    if (a.matches('a[data-tm-stremio="1"], a[data-tm-download="1"]')) return;
                     let orig = a.dataset.originalHref;
                     if (!orig) { orig = a.getAttribute('href') || ''; a.dataset.originalHref = orig; }
                     if (!orig) return;
@@ -3043,6 +3082,12 @@
                 if (stremioA && imdb) {
                   const nextStremio = buildStremioDetailHref('tv', imdb, s, e);
                   if (nextStremio) stremioA.setAttribute('href', nextStremio);
+                }
+                /* Download: season folder updates with the selected season. */
+                const downloadA = detailsDiv.querySelector('a[data-tm-download="1"]');
+                if (downloadA) {
+                  const nextDownload = buildDownloadHref('tv', title, date, s);
+                  if (nextDownload) downloadA.setAttribute('href', nextDownload);
                 }
                 // Update visible SxxExx labels that are rendered as link text (torrent shortcuts)
                 const sxeUpper = `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}`;
