@@ -1,8 +1,8 @@
 # Movie/TV Shows Links Aggregator
 
-> A Tampermonkey userscript that surfaces streaming links, torrent options, trailers, and metadata for any movie or TV show — right from your **Google**, **Bing**, **Brave**, or **DuckDuckGo** search results, **IMDb**, **Trakt**, **Simkl**, **TMDb** title pages, or **YTS**.
+> A Tampermonkey userscript that surfaces streaming links, torrent options, trailers, and metadata for any movie or TV show — right from your **Google**, **Bing**, **Brave**, or **DuckDuckGo** search results, **IMDb**, **Trakt**, **Simkl**, **Letterboxd**, **TMDb** title pages, or **YTS**.
 
-**Current version:** `1.11.0` (see `@version` in [`movies-tv-series.user.js`](movies-tv-series.user.js)) &nbsp;|&nbsp; **Author:** [Saad1430](https://github.com/saad1430) &nbsp;|&nbsp; **License:** [MIT](LICENSE) &nbsp;|&nbsp; **[Disclaimer](DISCLAIMER.md)**
+**Current version:** `1.12.0` (see `@version` in [`movies-tv-series.user.js`](movies-tv-series.user.js)) &nbsp;|&nbsp; **Author:** [Saad1430](https://github.com/saad1430) &nbsp;|&nbsp; **License:** [MIT](LICENSE) &nbsp;|&nbsp; **[Disclaimer](DISCLAIMER.md)**
 
 ---
 
@@ -14,8 +14,8 @@ On **Google**, **Bing**, **Brave**, and **DuckDuckGo**, the script can automatic
 - **Streaming links** — a curated list of working players, updated regularly.
 - **Frontend links** — full-featured movie sites
 - **Torrent links** — direct magnet links from YTS, plus shortcuts to torrent sites
-- **Stremio deep-link** — opens the title directly in your [Stremio](https://stremio.com) app
-- **Trakt links** — jump straight to the title on [Trakt](https://app.trakt.tv)
+- **Stremio deep-link** — opens the title in [Stremio Web](https://web.stremio.com) by default, or in the desktop app (v4 stable / v5 beta deep-link formats)
+- **Trakt / Simkl / Letterboxd links** — jump straight to the title on [Trakt](https://app.trakt.tv), [Simkl](https://simkl.com), or [Letterboxd](https://letterboxd.com)
 - **Watch Trailer** — plays the official YouTube trailer in a popup
 - **Content rating** — fetches the certification (e.g. PG-13, TV-MA)
 - **Compact display modes** — pick how much of the card you want to see at once: **Featured** (the curated short list), **Custom** (your own pick), **Tabbed** (links grouped into tabs), or **Full** (everything). Switch on the fly from the small icon group in the card's top-right.
@@ -35,6 +35,7 @@ For **TV shows** specifically, you also get episode controls — pick any season
 | IMDb | Adds a **▶ Watch Now** button next to the `watchlist` button (or use **Shift+P**) |
 | Trakt | Adds a **▶ Watch Now** button next to the `track` button (or use **Shift+P**) |
 | Simkl | Adds a **▶ Watch Now** button next to the `Add URL` button (or use **Shift+P**) |
+| Letterboxd | Adds a **▶ Watch Now** button on film pages (or use **Shift+P**) |
 | YTS | Adds a **▶ Watch Now** button next to the `download` button (or use **Shift+P**) |
 | TMDb  | Support coming in next versions |
 
@@ -71,7 +72,7 @@ At the top of the settings panel, the **Display modes** group lets you choose ho
 
 - **Search engine display mode** — `Inline` (default) embeds the card directly in the search results, or `Overlay` injects a `▶ Watch Now` button at the same spot and only opens the card in a modal when you click it (handy if you don't want the card pushing results down).
 - **Search layout** — only shown when the display mode is `Inline`. Controls how compact the inline card is: `Featured`, `Custom`, `Tabbed`, or `Full`. Defaults to `Featured`.
-- **Overlay layout** — controls the layout used inside the `.tmdb-overlay` modal (opened from IMDb / Trakt / Simkl / YTS, or from `Watch Now` on SERP). Defaults to `Full`.
+- **Overlay layout** — controls the layout used inside the `.tmdb-overlay` modal (opened from IMDb / Trakt / Simkl / Letterboxd / YTS, or from `Watch Now` on SERP). Defaults to `Full`.
 - **Customize Custom layout…** — only appears when at least one of the two layouts is set to `Custom`. Opens a picker where you check exactly which links belong in your Custom list, grouped by category, with `Select all` / `Clear` per group and `Reset to Featured` in the footer.
 
 The four layouts:
@@ -92,16 +93,16 @@ You can also switch layouts directly from the card itself: a tiny four-button gr
 | Search engine display mode / Search layout / Overlay layout | Pick `Inline` vs `Overlay` for SERP and the layout used in each (see **Display modes** above) |
 | Customize Custom layout… | Opens the picker so you can choose exactly which links appear in `Custom` mode |
 | Auto-detect Movies/TV | Automatically shows the card when a media search is detected (each site can be toggled seperately too) |
-| Google / Bing / Brave / DuckDuckGo / IMDb / Trakt / Simkl / YTS support | Turn the script on or off per supported site |
+| Google / Bing / Brave / DuckDuckGo / IMDb / Trakt / Simkl / Letterboxd / YTS support | Turn the script on or off per supported site |
 | Streaming links | The main list of watch links |
 | Frontend links | Cineby, CinemaOS, ShuttleTV, Hexa, etc. |
 | Torrent sites | 1337x, EZTV, LimeTorrents, TPB, etc. |
 | Open links in new tab | All links in the info card open in a new tab (on by default) |
 | YTS Direct Magnets | Pulls live magnet links directly from YTS (movies only) |
-| "Open in Stremio" link | Deep link to open in your Stremio app |
+| "Open in Stremio" link | Shows the Stremio shortcut; choose **Web** (default, `web.stremio.com`) or **Desktop app**, and when App is selected pick **v4 (stable, default)** or **v5 (beta)** deep-link format |
 | Trakt link | Adds a direct app.trakt.tv link under the IMDb ID |
-| Trakt search results link | Adds a Trakt search link as a separate toggle from the direct link |
-| Simkl link | Adds an optional Simkl search shortcut next to the TMDb ID in the card |
+| Simkl link | Adds an optional Simkl search shortcut next to the IMDb ID in the card |
+| Letterboxd link | Adds a Letterboxd shortcut next to Trakt/Simkl for **movies** only (`/imdb/{id}` or `/tmdb/{id}` redirect) |
 | Allow changing episode number | Shows season/episode selectors for TV shows |
 | Watch trailer button | Plays the official trailer in an in-page popup |
 | Autoplay trailer | Auto-starts the trailer when opened (mind your volume) |
@@ -120,7 +121,7 @@ You can also switch layouts directly from the card itself: a tiny four-button gr
 | Shortcut | Action |
 |---|---|
 | `Shift+R` | Open/close settings panel |
-| `Shift+P` | Toggle the streaming links overlay on **IMDb**, **Trakt**, **YTS**, and **Simkl** title pages (where that site’s support is enabled) |
+| `Shift+P` | Toggle the streaming links overlay on **IMDb**, **Trakt**, **Simkl**, **Letterboxd**, and **YTS** title pages (where that site’s support is enabled) |
 
 ---
 

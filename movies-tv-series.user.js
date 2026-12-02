@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Movie/TV Shows Links Aggregator
 // @namespace    http://tampermonkey.net/
-// @version      1.11.0
+// @version      1.12.0
 // @description  Shows TMDb/IMDb IDs, optional streaming/torrent links, and includes a Shift+R settings panel to toggle features.
 // @icon         https://raw.githubusercontent.com/saad1430/tampermonkey/refs/heads/main/icons/movies-tv-shows-search-100.png
 // @author       Saad1430
@@ -24,6 +24,8 @@
 // @match        https://www.simkl.com/*
 // @match        https://themoviedb.org/movie/*
 // @match        https://themoviedb.org/tv/*
+// @match        https://letterboxd.com/film/*
+// @match        https://www.letterboxd.com/film/*
 // @match        https://yts.lt/movies/*
 // @match        https://yts.bz/movies/*
 // @match        https://yts.mx/movies/*
@@ -185,6 +187,7 @@
     enableOnSimklPage: true,
     enableOnTMDbPage: true,
     enableOnYTSPage: true,
+    enableOnLetterboxdPage: true,
     enableNotifications: true,
     debugNetworkRequests: false,
     enableStreamingLinks: true,
@@ -192,9 +195,11 @@
     enableTorrentSiteShortcuts: true,
     enableYtsTorrents: true,
     enableStremioLink: false,
+    stremioLinkMode: 'web',       // 'web' | 'app' — how "Open in Stremio" opens (default: web.stremio.com)
+    stremioAppVersion: 'v4',      // 'v4' | 'v5' — only used when stremioLinkMode === 'app' (default: stable v4)
     enableTraktLink: true,
-    enableTraktSearchLink: false,
     enableSimklLink: true,
+    enableLetterboxdLink: true,
     enableEpisodeSelection: true,
     enableTrailerButton: true,
     enableTrailerAutoPlay: false,
@@ -208,7 +213,7 @@
     /* ---- Compact display modes ---- */
     serpDisplayMode: 'inline',       // 'inline' | 'overlay' — how the card surfaces on search engines
     serpInlineSubmode: 'featured',   // 'featured' | 'custom' | 'tabbed' | 'full' — only used when serpDisplayMode='inline'
-    overlayLayout: 'full',           // layout used inside the overlay modal (IMDb/Trakt/Simkl/YTS/SERP-overlay); forward-looking knob
+    overlayLayout: 'full',           // layout used inside the overlay modal (IMDb/Trakt/Simkl/Letterboxd/YTS/SERP-overlay)
     customLinkIds: null,             // null = lazily seeded from Featured on first read
     lastInfoCardTab: 'stream',       // 'stream' | 'frontend' | 'torrents' | 'sites'
     knownLinkIds: [],                // diffed against registry on load to detect new author links
@@ -243,7 +248,7 @@
    * -------------------------------------------------- */
   const LINK_CATEGORIES = [
     { id: 'stream',   label: 'Streaming',     heading: 'Streaming links:' },
-    { id: 'frontend', label: 'Frontends',     heading: 'Watch on frontends:' },
+    { id: 'frontend', label: 'Frontends',     heading: 'frontends:' },
     { id: 'torrents', label: 'Torrents',      heading: 'Torrents:' },
     { id: 'sites',    label: 'Torrent Sites', heading: 'Search on Torrent Sites:' },
   ];
@@ -253,74 +258,79 @@
     {
       id: 'vidy', category: 'stream', label: 'Vidy.st (recommended)', featured: true,
       gate: 'enableStreamingLinks',
-      renderHtml: (c) => `<a href="https://www.vidy.st/${c.vidType}/${c.tmdbID}${c.query}?color=FF0000${c.vidType === 'tv' ? '&nextEpisode=true&episodeSelector=true&autoplayNextEpisode=true' : ''}" ${linkTargetAttr()} ${accentStyle()}>Watch on Vidy.st (recommended)${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://www.vidy.st/${c.vidType}/${c.tmdbID}${c.query}?color=FF0000${c.vidType === 'tv' ? '&nextEpisode=true&episodeSelector=true&autoplayNextEpisode=true' : ''}" ${linkTargetAttr()} ${accentStyle()}>Vidy.st (recommended)${linkExternalTabArrow()}</a><br/>`,
     },
     {
       id: 'cinemaos-tech', category: 'stream', label: 'CinemaOS.tech (fastest)', featured: true,
       gate: 'enableStreamingLinks',
-      renderHtml: (c) => `<a href="https://cinemaos.tech/player/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Watch on CinemaOS.tech (fastest)${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://cinemaos.tech/player/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>CinemaOS.tech (fastest)${linkExternalTabArrow()}</a><br/>`,
     },
     {
       id: 'cinesrc', category: 'stream', label: 'CineSrc.st (with Direct Download)', featured: false,
       gate: 'enableStreamingLinks',
-      renderHtml: (c) => `<a href="https://cinesrc.st/embed/${c.vidType}/${c.tmdbID}${c.smashQuery}" ${linkTargetAttr()} ${accentStyle()}>Watch on CineSrc.st${linkExternalTabArrow()}</a> (Supports <a href="https://cinesrc.st/download/${c.vidType}/${c.tmdbID}${c.smashQuery}" ${linkTargetAttr()} ${accentStyle()}>Direct Download</a>)<br/>`,
+      renderHtml: (c) => `<a href="https://cinesrc.st/embed/${c.vidType}/${c.tmdbID}${c.smashQuery}" ${linkTargetAttr()} ${accentStyle()}>CineSrc.st${linkExternalTabArrow()}</a> (Supports <a href="https://cinesrc.st/download/${c.vidType}/${c.tmdbID}${c.smashQuery}" ${linkTargetAttr()} ${accentStyle()}>Direct Download</a>)<br/>`,
     },
     {
       id: 'vsembed', category: 'stream', label: 'VsEmbed.ru', featured: false,
       gate: 'enableStreamingLinks',
-      renderHtml: (c) => `<a href="https://vsembed.ru/embed/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Watch on VsEmbed.ru${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://vsembed.ru/embed/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>VsEmbed.ru${linkExternalTabArrow()}</a><br/>`,
     },
     {
       id: 'multiembed', category: 'stream', label: 'MultiEmbed.mov', featured: false,
       gate: 'enableStreamingLinks',
-      renderHtml: (c) => `<a href="https://multiembed.mov/?video_id=${c.tmdbID}&tmdb=1${c.multiQuery}" ${linkTargetAttr()} ${accentStyle()}>Watch on MultiEmbed.mov${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://multiembed.mov/?video_id=${c.tmdbID}&tmdb=1${c.multiQuery}" ${linkTargetAttr()} ${accentStyle()}>MultiEmbed.mov${linkExternalTabArrow()}</a><br/>`,
     },
     {
       id: 'vidlove', category: 'stream', label: 'VidLove.cc', featured: false,
       gate: 'enableStreamingLinks',
-      renderHtml: (c) => `<a href="https://player.vidlove.cc/embed/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Watch on VidLove.cc${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://player.vidlove.cc/embed/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>VidLove.cc${linkExternalTabArrow()}</a><br/>`,
     },
     {
       id: 'vidfast', category: 'stream', label: 'VidFast.vc', featured: false,
       gate: 'enableStreamingLinks',
-      renderHtml: (c) => `<a href="https://vidfast.vc/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Watch on VidFast.vc${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://vidfast.vc/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>VidFast.vc${linkExternalTabArrow()}</a><br/>`,
     },
     {
       id: 'vidrock', category: 'stream', label: 'VidRock.ru', featured: false,
       gate: 'enableStreamingLinks',
-      renderHtml: (c) => `<a href="https://vidrock.ru/${c.vidType}/${c.tmdbID}${c.query}?autoplay=true" ${linkTargetAttr()} ${accentStyle()}>Watch on VidRock.ru${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://vidrock.ru/${c.vidType}/${c.tmdbID}${c.query}?autoplay=true" ${linkTargetAttr()} ${accentStyle()}>VidRock.ru${linkExternalTabArrow()}</a><br/>`,
     },
     {
       id: 'vidlink', category: 'stream', label: 'VidLink.pro', featured: false,
       gate: 'enableStreamingLinks',
-      renderHtml: (c) => `<a href="https://vidlink.pro/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Watch on VidLink.pro${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://vidlink.pro/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>VidLink.pro${linkExternalTabArrow()}</a><br/>`,
     },
     {
       id: 'cinezo', category: 'stream', label: 'CineZo.live', featured: false,
       gate: 'enableStreamingLinks',
-      renderHtml: (c) => `<a href="https://player.cinezo.live/embed/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Watch on CineZo.live${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://player.cinezo.live/embed/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>CineZo.live${linkExternalTabArrow()}</a><br/>`,
     },
     {
       id: 'vidsrc', category: 'stream', label: 'VidSrc.to (legacy)', featured: false,
       gate: 'enableStreamingLinks',
-      renderHtml: (c) => `<a href="https://vidsrc.to/embed/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Watch on VidSrc.to${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://vidsrc.to/embed/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>VidSrc.to${linkExternalTabArrow()}</a><br/>`,
     },
     {
       id: 'vidsrc2', category: 'stream', label: 'VidSrc.sh', featured: false,
       gate: 'enableStreamingLinks',
-      renderHtml: (c) => `<a href="https://vidsrc.sh/embed/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Watch on VidSrc.sh${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://vidsrc.sh/embed/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>VidSrc.sh${linkExternalTabArrow()}</a><br/>`,
     },
     {
       id: 'vidup', category: 'stream', label: 'VidUp.to', featured: false,
       gate: 'enableStreamingLinks',
-      renderHtml: (c) => `<a href="https://vidup.to/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Watch on VidUp.to${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://vidup.to/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>VidUp.to${linkExternalTabArrow()}</a><br/>`,
+    },
+    {
+      id: 'vidqueen', category: 'stream', label: 'VidQueen.st', featured: false,
+      gate: 'enableStreamingLinks',
+      renderHtml: (c) => `<a href="https://vidqueen.st/embed/${c.vidType}/${c.tmdbID}${c.query}?autoplay=true&iconcolor=ff0000&q=2160&autonext=true" ${linkTargetAttr()} ${accentStyle()}>VidQueen.st${linkExternalTabArrow()}</a><br/>`,
     },
 
     /* ---- Frontends ---- */
     {
-      id: 'cineby', category: 'frontend', label: 'Movy (+ More Info)', featured: true,
+      id: 'shuttletv', category: 'frontend', label: 'ShuttleTV (Mirrors)', featured: true,
       gate: 'enableFrontendLinks',
-      renderHtml: (c) => `<a href="https://www.movy.sx/${c.vidType}/${c.tmdbID}${c.query}?play=true" ${linkTargetAttr()} ${accentStyle()}>Watch on Movy${linkExternalTabArrow()}</a> <a href="https://www.movy.sx/${c.vidType}/${c.tmdbID}" ${linkTargetAttr()} ${accentStyle()}>(More Info)</a><br/>`,
+      renderHtml: (c) => `<a href="https://shuttletv.pk/watch/${c.tmdbID}${c.smashQuery}" ${linkTargetAttr()} ${accentStyle()}>ShuttleTV${linkExternalTabArrow()}</a> - <a href="https://shuttletv.cr/watch/${c.tmdbID}${c.smashQuery}" ${linkTargetAttr()} ${accentStyle()}>Mirror 1</a> - <a href="https://shuttletv.ga/watch/${c.tmdbID}${c.smashQuery}" ${linkTargetAttr()} ${accentStyle()}>Mirror 2</a><br/>`,
     },
     {
       id: 'pstream', category: 'frontend', label: 'P-Stream (4K possible)', featured: true,
@@ -329,58 +339,68 @@
         const path = `/media/tmdb-${c.vidType}-${c.tmdbID}`;
         const tv = c.vidType === 'tv' ? '1' : '';
         const a = (host, label) => `<a href="https://${host}${path}" ${linkTargetAttr()} ${accentStyle()} data-tm-pstream-tv="${tv}">${label}${linkExternalTabArrow()}</a>`;
-        return `${a('cinecat.eu', 'Watch on Z-Stream/CineCat')} - ${a('aether.ist', 'Aether')} - ${a('pstream.cfd', 'P-Stream')} <small>(4K - OpenSource)</small><br/>`;
+        return `${a('basement.rest', 'Basement')} - ${a('cinecat.eu', 'CineCat')} - ${a('aether.ist', 'Aether')} <small>(4K - OpenSource)</small><br/>`;
       },
     },
     {
-      id: 'cinejoy', category: 'frontend', label: 'CineJoy (+ More Info)', featured: true,
+      id: 'cineby', category: 'frontend', label: 'Movy (+ More Info)', featured: true,
       gate: 'enableFrontendLinks',
-      renderHtml: (c) => `<a href="https://cinejoy.pk/watch/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Watch on CineJoy${linkExternalTabArrow()}</a> <a href="https://cinejoy.pk/${c.vidType === 'tv' ? 'series' : 'movie'}/${c.tmdbID}" ${linkTargetAttr()} ${accentStyle()}>(More Info)</a><br/>`,
+      renderHtml: (c) => `<a href="https://www.movy.sx/${c.vidType}/${c.tmdbID}${c.query}?play=true" ${linkTargetAttr()} ${accentStyle()}>Movy${linkExternalTabArrow()}</a> <a href="https://www.movy.sx/${c.vidType}/${c.tmdbID}" ${linkTargetAttr()} ${accentStyle()}>(More Info)</a><br/>`,
+    },
+    {
+      id: 'cno', category: 'frontend', label: 'CNO', featured: true,
+      gate: 'enableFrontendLinks',
+      renderHtml: (c) => `<a href="https://cno.to/watch${c.vidType === 'tv' ? '/show' : ''}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>CNO${linkExternalTabArrow()}</a><br/>`,
+    },
+    {
+      id: 'flystream', category: 'frontend', label: 'FlyStream', featured: false,
+      gate: 'enableFrontendLinks',
+      renderHtml: (c) => `<a href="https://flystream.net/${c.vidType}/${c.tmdbID}${c.query}?play=1" ${linkTargetAttr()} ${accentStyle()}>FlyStream${linkExternalTabArrow()}</a><br/>`,
+    },
+    {
+      id: 'cinejoy', category: 'frontend', label: 'CineJoy (+ More Info)', featured: false,
+      gate: 'enableFrontendLinks',
+      renderHtml: (c) => `<a href="https://cinejoy.pk/watch/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>CineJoy${linkExternalTabArrow()}</a> <a href="https://cinejoy.pk/${c.vidType === 'tv' ? 'series' : 'movie'}/${c.tmdbID}" ${linkTargetAttr()} ${accentStyle()}>(More Info)</a><br/>`,
     },
     {
       id: 'bingebox', category: 'frontend', label: 'BingeBox (+ More Info)', featured: false,
       gate: 'enableFrontendLinks',
-      renderHtml: (c) => `<a href="https://bingebox.ac/watch/${c.vidType}/${c.tmdbID}${c.smashQuery}" ${linkTargetAttr()} ${accentStyle()}>Watch on Bingebox${linkExternalTabArrow()}</a> <a href="https://bingebox.ac/${c.vidType === 'tv' ? 'show' : 'movie'}/${c.tmdbID}" ${linkTargetAttr()} ${accentStyle()}>(More Info)</a><br/>`,
+      renderHtml: (c) => `<a href="https://bingebox.ac/watch/${c.vidType}/${c.tmdbID}${c.smashQuery}" ${linkTargetAttr()} ${accentStyle()}>Bingebox${linkExternalTabArrow()}</a> <a href="https://bingebox.ac/${c.vidType === 'tv' ? 'show' : 'movie'}/${c.tmdbID}" ${linkTargetAttr()} ${accentStyle()}>(More Info)</a><br/>`,
     },
     {
       id: 'fmovies', category: 'frontend', label: 'FMovies', featured: false,
       gate: 'disabledLinks',
-      renderHtml: (c) => `<a href="https://www.fmovies.gd/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Watch on FMovies${linkExternalTabArrow()}</a><br/>`,
-    },
-    {
-      id: 'shuttletv', category: 'frontend', label: 'ShuttleTV (Mirrors)', featured: false,
-      gate: 'enableFrontendLinks',
-      renderHtml: (c) => `<a href="https://shuttletv.su/watch/${c.tmdbID}${c.smashQuery}" ${linkTargetAttr()} ${accentStyle()}>Watch on ShuttleTV${linkExternalTabArrow()}</a> - <a href="https://shuttletv.pk/watch/${c.tmdbID}${c.smashQuery}" ${linkTargetAttr()} ${accentStyle()}>Mirror 1</a> - <a href="https://shuttletv.me/watch/${c.tmdbID}${c.smashQuery}" ${linkTargetAttr()} ${accentStyle()}>Mirror 2</a><br/>`,
+      renderHtml: (c) => `<a href="https://www.fmovies.gd/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>FMovies${linkExternalTabArrow()}</a><br/>`,
     },
     {
       id: '67movies', category: 'frontend', label: '67Movies', featured: false,
       gate: 'enableFrontendLinks',
-      renderHtml: (c) => `<a href="https://67movies.net/watch/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Watch on 67Movies${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://67movies.net/watch/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>67Movies${linkExternalTabArrow()}</a><br/>`,
     },
     {
       id: 'cinemaos-live', category: 'frontend', label: 'CinemaOS (+ More Info)', featured: false,
       gate: 'enableFrontendLinks',
-      renderHtml: (c) => `<a href="https://cinemaos.live/${c.vidType}/watch/${c.tmdbID}${c.smashQuery}" ${linkTargetAttr()} ${accentStyle()}>Watch on CinemaOS${linkExternalTabArrow()}</a> <a href="https://cinemaos.live/${c.vidType}/${c.tmdbID}" ${linkTargetAttr()} ${accentStyle()}>(More Info)</a><br/>`,
+      renderHtml: (c) => `<a href="https://cinemaos.live/${c.vidType}/watch/${c.tmdbID}${c.smashQuery}" ${linkTargetAttr()} ${accentStyle()}>CinemaOS${linkExternalTabArrow()}</a> <a href="https://cinemaos.live/${c.vidType}/${c.tmdbID}" ${linkTargetAttr()} ${accentStyle()}>(More Info)</a><br/>`,
     },
     {
       id: 'rivestream', category: 'frontend', label: 'RiveStream', featured: false,
       gate: 'enableFrontendLinks',
-      renderHtml: (c) => `<a href="https://www.rivestream.app/watch?type=${c.vidType}&id=${c.tmdbID}${c.riveQuery}" ${linkTargetAttr()} ${accentStyle()}>Watch on RiveStream${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://www.rivestream.app/watch?type=${c.vidType}&id=${c.tmdbID}${c.riveQuery}" ${linkTargetAttr()} ${accentStyle()}>RiveStream${linkExternalTabArrow()}</a><br/>`,
     },
     {
       id: 'hexa', category: 'frontend', label: 'Hexa (+ More Info)', featured: false,
       gate: 'enableFrontendLinks',
-      renderHtml: (c) => `<a href="https://hexa.su/watch/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Watch on Hexa${linkExternalTabArrow()}</a> <a href="https://hexa.su/details/${c.vidType}/${c.tmdbID}/" ${linkTargetAttr()} ${accentStyle()}>(More Info)</a><br/>`,
+      renderHtml: (c) => `<a href="https://hexa.su/watch/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Hexa${linkExternalTabArrow()}</a> <a href="https://hexa.su/details/${c.vidType}/${c.tmdbID}/" ${linkTargetAttr()} ${accentStyle()}>(More Info)</a><br/>`,
     },
     {
       id: 'atlantic', category: 'frontend', label: 'Atlantic', featured: false,
       gate: 'enableFrontendLinks',
-      renderHtml: (c) => `<a href="https://atlantic.st/watch/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Watch on Atlantic${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://atlantic.st/watch/${c.vidType}/${c.tmdbID}${c.query}" ${linkTargetAttr()} ${accentStyle()}>Atlantic${linkExternalTabArrow()}</a><br/>`,
     },
     {
       id: 'mapple', category: 'frontend', label: 'Mapple', featured: false,
       gate: 'enableFrontendLinks',
-      renderHtml: (c) => `<a href="https://mapple.fun/watch/${c.vidType}/${c.tmdbID}${c.query}?nextButton=true&autoPlay=true&autoNext=true" ${linkTargetAttr()} ${accentStyle()}>Watch on Mapple${linkExternalTabArrow()}</a><br/>`,
+      renderHtml: (c) => `<a href="https://mapple.fun/watch/${c.vidType}/${c.tmdbID}${c.query}?nextButton=true&autoPlay=true&autoNext=true" ${linkTargetAttr()} ${accentStyle()}>Mapple${linkExternalTabArrow()}</a><br/>`,
     },
 
     /* ---- Torrent Sites ---- */
@@ -518,7 +538,8 @@
     <h2 style="margin:0 0 10px 0;">What's New in v${ANNOUNCEMENT_VERSION}</h2>
     <ul style="margin-left:20px; line-height:1.5;">
       <li>Updated links to FMHY recommendations</li>
-      <li>Added a lot of new sites and updated some old URLs</li>
+      <li><strong>Stremio:</strong> choose Web, or Desktop app</li>
+      <li><strong>Letterboxd:</strong> ▶ Watch Now on film pages (Shift+P works too)</li>
     </ul>
   `;
 
@@ -652,7 +673,7 @@
     changeBtn.style.marginTop = '8px'; changeBtn.style.marginLeft = '5px';
     changeBtn.textContent = 'Change result';
 
-    const stremioWrapper = detailsDiv.querySelector('a[href^="stremio://detail/"]')?.parentNode || null;
+    const stremioWrapper = detailsDiv.querySelector('a[data-tm-stremio="1"]')?.parentNode || null;
     if (stremioWrapper) detailsDiv.insertBefore(changeBtn, stremioWrapper);
     else detailsDiv.appendChild(changeBtn);
 
@@ -1386,6 +1407,7 @@
   const isImdb = hostname.includes('imdb.com');
   const isTrakt = hostname.includes('trakt.tv');
   const isSimkl = hostname.includes('simkl.com');
+  const isLetterboxd = hostname.includes('letterboxd.com');
   const isYTS = hostname.includes('yts.') || hostname.includes('yts.mx') || hostname.includes('yts.bz') || hostname.includes('yts.lt') || hostname.includes('yts.ag') || hostname.includes('yts.am') || hostname.includes('yts.gg');
 
   /** First calendar year in Simkl’s year/network row (e.g. 1995–1996 → 1995). */
@@ -1736,6 +1758,7 @@
           ${checkbox('enableOnTraktPage', 'Trakt support', SETTINGS.enableOnTraktPage)}
           ${checkbox('enableOnSimklPage', 'Simkl support', SETTINGS.enableOnSimklPage)}
           ${checkbox('enableOnYTSPage', 'YTS support', SETTINGS.enableOnYTSPage)}
+          ${checkbox('enableOnLetterboxdPage', 'Letterboxd support', SETTINGS.enableOnLetterboxdPage)}
           ${checkbox('enableNotifications', 'Notifications', SETTINGS.enableNotifications)}
           ${checkbox('enableStreamingLinks', 'Streaming links', SETTINGS.enableStreamingLinks)}
           ${checkbox('enableFrontendLinks', 'Frontend links', SETTINGS.enableFrontendLinks)}
@@ -1743,9 +1766,23 @@
           ${checkbox('openLinksInNewTab', 'Open links in new tab', SETTINGS.openLinksInNewTab)}
           ${checkbox('enableYtsTorrents', 'YTS Direct Magnets (Movies only)', SETTINGS.enableYtsTorrents)}
           ${checkbox('enableStremioLink', '"Open in Stremio" link', SETTINGS.enableStremioLink)}
+          ${displayRadios('stremioLinkMode', 'Stremio open via', [
+            { value: 'web', label: 'Web' },
+            { value: 'app', label: 'App' },
+          ], SETTINGS.stremioLinkMode === 'app' ? 'app' : 'web', {
+            id: 'tmdb-stremio-opts',
+            style: SETTINGS.enableStremioLink ? '' : 'display:none',
+          })}
+          ${displayRadios('stremioAppVersion', 'Stremio app version', [
+            { value: 'v4', label: 'v4 (stable)' },
+            { value: 'v5', label: 'v5 (beta)' },
+          ], SETTINGS.stremioAppVersion === 'v5' ? 'v5' : 'v4', {
+            id: 'tmdb-stremio-app-version-wrap',
+            style: (SETTINGS.enableStremioLink && SETTINGS.stremioLinkMode === 'app') ? '' : 'display:none',
+          })}
           ${checkbox('enableTraktLink', 'Trakt link', SETTINGS.enableTraktLink)}
-          ${checkbox('enableTraktSearchLink', 'Trakt search results link', SETTINGS.enableTraktSearchLink)}
           ${checkbox('enableSimklLink', 'Simkl link', SETTINGS.enableSimklLink)}
+          ${checkbox('enableLetterboxdLink', 'Letterboxd link', SETTINGS.enableLetterboxdLink)}
           ${checkbox('enableTrailerButton', 'Watch trailer button', SETTINGS.enableTrailerButton)}
           ${checkbox('enableChangeResultButton', 'Change result button', SETTINGS.enableChangeResultButton)}
           ${checkbox('enableEpisodeSelection', 'Allow changing episode number (TV only)', SETTINGS.enableEpisodeSelection, true)}
@@ -1824,6 +1861,18 @@
 
     document.getElementById('tmdb-close').onclick = closeSettingsPanel;
 
+    /* Stremio nested options: show mode when enabled; show v4/v5 only for App. */
+    const stremioCb = overlay.querySelector('#cb-enableStremioLink');
+    const stremioOpts = overlay.querySelector('#tmdb-stremio-opts');
+    const stremioAppVerWrap = overlay.querySelector('#tmdb-stremio-app-version-wrap');
+    function refreshStremioSettingsVisibility() {
+      const enabled = !!stremioCb?.checked;
+      const mode = overlay.querySelector('input[type="radio"][name="stremioLinkMode"]:checked')?.value;
+      if (stremioOpts) stremioOpts.style.display = enabled ? '' : 'none';
+      if (stremioAppVerWrap) stremioAppVerWrap.style.display = (enabled && mode === 'app') ? '' : 'none';
+    }
+    stremioCb?.addEventListener('change', refreshStremioSettingsVisibility);
+
     /* Display-mode radios: keep active class visually in sync as the user clicks. */
     overlay.querySelectorAll('.tmdb-display-field[data-tm-radio-key] input[type="radio"]').forEach(radio => {
       radio.addEventListener('change', () => {
@@ -1834,6 +1883,7 @@
           lbl.classList.toggle('active', !!inner?.checked);
         });
         refreshDisplayConditionals();
+        if (radio.name === 'stremioLinkMode') refreshStremioSettingsVisibility();
       });
     });
 
@@ -1875,12 +1925,14 @@
         if (el) next[k] = !!el.checked;
       });
 
-      /* Display-mode radios */
-      const RADIO_KEYS = ['serpDisplayMode', 'serpInlineSubmode', 'overlayLayout'];
+      /* Display-mode + Stremio radios */
+      const RADIO_KEYS = ['serpDisplayMode', 'serpInlineSubmode', 'overlayLayout', 'stremioLinkMode', 'stremioAppVersion'];
       RADIO_KEYS.forEach(k => {
         const checkedRadio = overlay.querySelector(`input[type="radio"][name="${k}"]:checked`);
         if (checkedRadio) next[k] = checkedRadio.value;
       });
+      if (next.stremioLinkMode !== 'app') next.stremioLinkMode = 'web';
+      if (next.stremioAppVersion !== 'v5') next.stremioAppVersion = 'v4';
 
       /* Theme selection */
       next.activeTheme = themeSelect.value;
@@ -1945,19 +1997,27 @@
     return `<label${rowClass}><input id="cb-${id}" type="checkbox" ${checked ? 'checked' : ''}> ${label}</label>`;
   }
 
-  /** Inline radio-row helper for the Display modes group. `extra` accepts { id } to tag the row. */
+  /**
+   * Inline radio-row helper (Display modes + Stremio).
+   * `options`: string values (auto-capitalized) or `{ value, label }` objects.
+   * `extra`: `{ id, style }` for the row wrapper.
+   */
   function displayRadios(settingKey, fieldLabel, options, currentValue, extra = {}) {
     const radios = options.map((opt) => {
-      const id = `dm-${settingKey}-${opt}`;
-      const isActive = String(currentValue) === String(opt);
-      const labelText = opt.charAt(0).toUpperCase() + opt.slice(1);
+      const value = typeof opt === 'string' ? opt : opt.value;
+      const labelText = typeof opt === 'string'
+        ? (opt.charAt(0).toUpperCase() + opt.slice(1))
+        : opt.label;
+      const id = `dm-${settingKey}-${value}`;
+      const isActive = String(currentValue) === String(value);
       return `<label class="${isActive ? 'active' : ''}">
-        <input type="radio" name="${settingKey}" id="${id}" value="${opt}" ${isActive ? 'checked' : ''}>
+        <input type="radio" name="${settingKey}" id="${id}" value="${value}" ${isActive ? 'checked' : ''}>
         <span>${labelText}</span>
       </label>`;
     }).join('');
     const idAttr = extra.id ? ` id="${extra.id}"` : '';
-    return `<div class="tmdb-display-field" data-tm-radio-key="${settingKey}"${idAttr}>
+    const styleAttr = extra.style ? ` style="${extra.style}"` : '';
+    return `<div class="tmdb-display-field" data-tm-radio-key="${settingKey}"${idAttr}${styleAttr}>
       <span class="tmdb-field-label">${fieldLabel}</span>
       <div class="tmdb-radio-row">${radios}</div>
     </div>`;
@@ -2251,7 +2311,8 @@
     let h = href.replace(/\?\?+/g, '?');
     let u;
     try { u = new URL(h); } catch { return href; }
-    if (u.protocol === 'stremio:') return href;
+    /* Stremio deep-links are rebuilt via buildStremioDetailHref on episode change — don't mutate here. */
+    if (u.protocol === 'stremio:' || /^web\.stremio\.com$/i.test(u.hostname)) return href;
     const qs = u.searchParams;
     const sxe = `s${String(s).padStart(2, '0')}e${String(e).padStart(2, '0')}`;
 
@@ -2386,10 +2447,9 @@
     const base = slugifyForTraktPath(title);
     const yearMatch = String(date).match(/^(\d{4})/);
     const year = yearMatch ? yearMatch[1] : '';
-    const searchQ = `https://app.trakt.tv/search?q=${encodeURIComponent(title.trim() + (year ? ` ${year}` : ''))}`;
     if (vidType === 'movie') {
       const slug = year ? `${base}-${year}` : base;
-      return { direct: `https://app.trakt.tv/movies/${slug}?mode=media`, search: searchQ + `&m=movie` };
+      return { direct: `https://app.trakt.tv/movies/${slug}?mode=media` };
     }
     /* TV: keep the URL faithful to what the caller knows. Don't synthesize "S1E1" when the
        caller passed nothing — falling back to the show overview is more honest. */
@@ -2405,20 +2465,46 @@
     } else {
       direct = `https://app.trakt.tv/shows/${base}?mode=media`;
     }
-    return { direct, search: searchQ + `&m=show` };
+    return { direct };
   }
 
-  /** Stremio detail URL: episode-aware for TV when season & episode are known. */
+  /** Letterboxd film redirect (movies only): prefer IMDb shortcut, else TMDb. */
+  function buildLetterboxdHref(vidType, tmdbID, imdb) {
+    if (vidType !== 'movie') return '';
+    if (imdb) return `https://letterboxd.com/imdb/${encodeURIComponent(imdb)}/`;
+    if (tmdbID) return `https://letterboxd.com/tmdb/${encodeURIComponent(tmdbID)}`;
+    return '';
+  }
+
+  /**
+   * Stremio detail URL — episode-aware for TV when season & episode are known.
+   * Modes: web (default), app+v4 (stable double-slash), app+v5 (SDK triple-slash).
+   */
   function buildStremioDetailHref(vidType, imdb, seasonNum, episodeNum) {
     if (!imdb) return '';
-    if (vidType === 'tv') {
-      const s = seasonNum != null && seasonNum !== '' ? Number(seasonNum) : NaN;
-      const e = episodeNum != null && episodeNum !== '' ? Number(episodeNum) : NaN;
-      if (Number.isFinite(s) && Number.isFinite(e) && s >= 0 && e > 0) {
-        return `stremio://detail/series/${encodeURIComponent(`imdb:${imdb}:${s}:${e}`)}`;
-      }
+    const type = vidType === 'tv' ? 'series' : 'movie';
+    const s = seasonNum != null && seasonNum !== '' ? Number(seasonNum) : NaN;
+    const e = episodeNum != null && episodeNum !== '' ? Number(episodeNum) : NaN;
+    const hasEpisode = type === 'series' && Number.isFinite(s) && Number.isFinite(e) && s >= 0 && e > 0;
+    const mode = SETTINGS.stremioLinkMode === 'app' ? 'app' : 'web';
+    const appVer = SETTINGS.stremioAppVersion === 'v5' ? 'v5' : 'v4';
+
+    if (mode === 'web') {
+      if (type === 'movie') return `https://web.stremio.com/#/detail/movie/${imdb}/${imdb}`;
+      if (hasEpisode) return `https://web.stremio.com/#/detail/series/${imdb}/${imdb}:${s}:${e}`;
+      return `https://web.stremio.com/#/detail/series/${imdb}`;
     }
-    return `stremio://detail/${vidType}/${imdb}`;
+
+    if (appVer === 'v5') {
+      if (type === 'movie') return `stremio:///detail/movie/${imdb}/${imdb}`;
+      if (hasEpisode) return `stremio:///detail/series/${imdb}/${imdb}:${s}:${e}`;
+      return `stremio:///detail/series/${imdb}`;
+    }
+
+    /* v4 stable — simpler double-slash shapes */
+    if (type === 'movie') return `stremio://detail/movie/${imdb}`;
+    if (hasEpisode) return `stremio://detail/series/${imdb}/${imdb}:${s}:${e}`;
+    return `stremio://detail/series/${imdb}`;
   }
 
   function escapeHtmlText(s) {
@@ -2441,7 +2527,18 @@
    * -------------------------------------------------- */
 
   function buildHeaderHtml(ctx) {
-    const { tmdbID, vidType, imdb, traktUrls, stremioHref } = ctx;
+    const { tmdbID, vidType, imdb, traktUrls, letterboxdHref, stremioHref } = ctx;
+    const metaLinks = [
+      SETTINGS.enableTraktLink && traktUrls?.direct
+        ? `<a href="${traktUrls.direct}" ${linkTargetAttr()} style="color:#ff6f00;font-weight:bold;margin-left:4px;">(Trakt${linkExternalTabArrow()})</a>`
+        : '',
+      SETTINGS.enableSimklLink
+        ? `<a href="https://simkl.com/search?q=https://themoviedb.org/${vidType}/${tmdbID}" ${linkTargetAttr()} style="color:#fff;background-color:#000;font-weight:600;opacity:.88;font-size:13px;margin-left:4px;">(Simkl${linkExternalTabArrow()})</a>`
+        : '',
+      SETTINGS.enableLetterboxdLink && letterboxdHref
+        ? `<a href="${letterboxdHref}" ${linkTargetAttr()} style="color:#00e054;font-weight:bold;margin-left:4px;">(Letterboxd${linkExternalTabArrow()})</a>`
+        : '',
+    ].filter(Boolean).join('');
     return `
         <div>
           <strong>TMDb ID:</strong>
@@ -2453,11 +2550,9 @@
           <span style="color:black;background-color:rgb(226,182,22);" class="tmdb-copy" id="imdb-id" title="Click to copy">${imdb || ''}</span>
           ${imdb ? `<a href="https://www.imdb.com/title/${imdb}" ${linkTargetAttr()} style="color:rgb(226,182,22);font-weight:bold;">(IMDb${linkExternalTabArrow()})</a>
                     <a href="https://www.imdb.com/title/${imdb}/parentalguide" ${linkTargetAttr()} style="color:rgb(226,182,22);font-weight:bold;">(Parental Guide${linkExternalTabArrow()})</a>` : ''}
-                    ${SETTINGS.enableTraktLink ? `<span style="margin-left:6px;"><a href="${traktUrls.direct}" ${linkTargetAttr()} style="color:#ff6f00;font-weight:bold;">(Trakt${linkExternalTabArrow()})</a>` : ''}
-                    ${SETTINGS.enableTraktSearchLink ? `<a href="${traktUrls.search}" ${linkTargetAttr()} style="color:#ff6f00;font-weight:600;opacity:.88;font-size:13px;margin-left:4px;">(Trakt search)</a></span>` : ''}
-                    ${SETTINGS.enableSimklLink ? `<a href="https://simkl.com/search?q=https://themoviedb.org/${vidType}/${tmdbID}" ${linkTargetAttr()} style="color:#fff;background-color:#000;font-weight:600;opacity:.88;font-size:13px;margin-left:4px;">(Simkl${linkExternalTabArrow()})</a></span>` : ''}
+          ${metaLinks ? `<span style="margin-left:6px;">${metaLinks}</span>` : ''}
         </div>
-        ${SETTINGS.enableStremioLink && imdb ? `<div style="margin-top:6px;"><a href="${stremioHref}" ${accentStyle()}>Open in Stremio${linkExternalTabArrow()}</a></div>` : ''}`;
+        ${SETTINGS.enableStremioLink && imdb ? `<div style="margin-top:6px;"><a href="${stremioHref}" data-tm-stremio="1" ${SETTINGS.stremioLinkMode === 'web' ? `${linkTargetAttr()} ` : ''}${accentStyle()}>Open in Stremio${linkExternalTabArrow()}</a></div>` : ''}`;
   }
 
   /** YTS magnets — bespoke, movies-only, depends on torrents payload. */
@@ -2631,6 +2726,7 @@
       hasSpecifiedSeason ? season_number : null,
       hasSpecifiedEpisode ? episode_number : null,
     );
+    const letterboxdHref = buildLetterboxdHref(vidType, tmdbID, imdb);
     const stremioHref = buildStremioDetailHref(
       vidType,
       imdb,
@@ -2670,7 +2766,7 @@
     const ctx = {
       tmdbID, title, date, tmdbYear, torrentSearchTitle, Type, vidType, vidType1337, ET_cat,
       query, smashQuery, multiQuery, riveQuery, sxe, knabenCategory, extCategory,
-      imdb, traktUrls, stremioHref,
+      imdb, traktUrls, letterboxdHref, stremioHref,
       ytsTorrentPageUrl,
     };
 
@@ -2935,12 +3031,19 @@
                 const anchors = Array.from(detailsDiv.querySelectorAll('a[href]'));
                 anchors.forEach(a => {
                   try {
+                    if (a.matches('a[data-tm-stremio="1"]')) return;
                     let orig = a.dataset.originalHref;
                     if (!orig) { orig = a.getAttribute('href') || ''; a.dataset.originalHref = orig; }
                     if (!orig) return;
                     a.setAttribute('href', rewritePlayerLinkHref(orig, tmdbID, s, e, pstreamIds?.seasonId ?? null, pstreamIds?.episodeId ?? null));
                   } catch (ex) { /* ignore */ }
                 });
+                /* Stremio: rebuild from current S/E (web + app v4/v5) — rewritePlayerLinkHref cannot patch these. */
+                const stremioA = detailsDiv.querySelector('a[data-tm-stremio="1"]');
+                if (stremioA && imdb) {
+                  const nextStremio = buildStremioDetailHref('tv', imdb, s, e);
+                  if (nextStremio) stremioA.setAttribute('href', nextStremio);
+                }
                 // Update visible SxxExx labels that are rendered as link text (torrent shortcuts)
                 const sxeUpper = `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}`;
                 detailsDiv.querySelectorAll('a[data-tm-sxe-link="1"]').forEach(a => {
@@ -2972,17 +3075,27 @@
       } catch (e) { /* ignore */ }
     }
 
-    /* Stremio deep-link fallback */
-    if (SETTINGS.enableStremioLink && imdb) {
-      const stremioLink = container.querySelector('a[href^="stremio://detail/"]');
+    /* Stremio: web links navigate normally; app protocol uses a soft launch (no downloads redirect). */
+    if (SETTINGS.enableStremioLink && imdb && SETTINGS.stremioLinkMode === 'app') {
+      const stremioLink = container.querySelector('a[data-tm-stremio="1"]');
       stremioLink?.addEventListener('click', function (e) {
         e.preventDefault();
         const href = stremioLink.getAttribute('href');
+        if (!href) return;
         const hiddenIFrame = document.createElement('iframe');
-        hiddenIFrame.style.display = 'none'; hiddenIFrame.src = href; document.body.appendChild(hiddenIFrame);
-        let redirected = false;
-        const timeout = setTimeout(() => { if (!redirected) window.location.href = 'https://www.stremio.com/downloads'; }, 7000);
-        window.onblur = function () { clearTimeout(timeout); redirected = true; hiddenIFrame.remove(); };
+        hiddenIFrame.style.display = 'none';
+        hiddenIFrame.src = href;
+        document.body.appendChild(hiddenIFrame);
+        let opened = false;
+        const onBlur = () => { opened = true; };
+        window.addEventListener('blur', onBlur, { once: true });
+        setTimeout(() => {
+          window.removeEventListener('blur', onBlur);
+          try { hiddenIFrame.remove(); } catch (err) { /* ignore */ }
+          if (!opened) {
+            showNotification('If Stremio didn’t open, try Web mode or the other app version in settings.', 6000);
+          }
+        }, 2500);
       });
     }
   }
@@ -3001,6 +3114,8 @@
   const tmdbExternalIdsCache = new Map();
   /** `${type}:${id}` → certification string or '' */
   const tmdbCertificationCache = new Map();
+  /** Country fallback order for movie release_dates / TV content_ratings. */
+  const CERT_COUNTRY_PRIORITY = ['US', 'TR', 'AU', 'DE', 'PL', 'PK'];
   /** `imdb_id` → YTS list_movies JSON (or null if cached miss). */
   const ytsMovieListCache = new Map();
 
@@ -3170,16 +3285,26 @@
             if (alt) { const match = alt.textContent.match(/TV-[A-Z0-9+-]+|PG-[0-9]+|R|G|NC-17|Unrated/i); if (match) cert = match[0]; }
           }
         } catch (err) { console.warn('Failed to extract IMDb certification', err); }
-      } else if (type === 'movie' && cert === '') {
+      }
+      /* TMDb fallback when not on IMDb, or IMDb scrape found nothing. */
+      if (type === 'movie' && !cert) {
         const json = await tmdbApiGetJson(`https://api.themoviedb.org/3/movie/${id}/release_dates?api_key=${apiKey}`);
-        const us = json.results?.find(r => r.iso_3166_1 === 'US');
-        cert = us?.release_dates?.[0]?.certification || '';
-        if (!cert) { const tr = json.results?.find(r => r.iso_3166_1 === 'TR'); cert = tr?.rating || ''; }
-      } else if (type === 'tv' && cert === '') {
+        /* Prefer entries with a real cert — index 0 is often a premiere with "". */
+        const byCountry = new Map((json.results || []).map(r => [r.iso_3166_1, r]));
+        for (const cc of CERT_COUNTRY_PRIORITY) {
+          const rows = byCountry.get(cc)?.release_dates;
+          if (!Array.isArray(rows)) continue;
+          const hit = rows.find(rd => typeof rd.certification === 'string' && rd.certification.trim());
+          if (hit) { cert = hit.certification.trim(); break; }
+        }
+      } else if (type === 'tv' && !cert) {
+        /* content_ratings: { iso_3166_1, rating } — same country priority as movies. */
         const json = await tmdbApiGetJson(`https://api.themoviedb.org/3/tv/${id}/content_ratings?api_key=${apiKey}`);
-        const us = json.results?.find(r => r.iso_3166_1 === 'US');
-        cert = us?.rating || '';
-        if (!cert) { const tr = json.results?.find(r => r.iso_3166_1 === 'TR'); cert = tr?.rating || ''; }
+        const byCountry = new Map((json.results || []).map(r => [r.iso_3166_1, r]));
+        for (const cc of CERT_COUNTRY_PRIORITY) {
+          const rating = byCountry.get(cc)?.rating;
+          if (typeof rating === 'string' && rating.trim()) { cert = rating.trim(); break; }
+        }
       }
       tmdbCertificationCache.set(certKey, cert || '');
       if (cert) {
@@ -4408,13 +4533,205 @@
   }
 
   /* ----------------------------------------------------
+  * Letterboxd Page Handler (film pages)
+  * -------------------------------------------------- */
+  /** Film root + detail panels: /film/{slug}/, /cast/, /crew/, /details/, etc. */
+  function isLetterboxdFilmDetailPage() {
+    return /^\/film\/[^/]+(?:\/|$)/.test(location.pathname || '');
+  }
+
+  /**
+   * Prefer the persistent footer (`p.text-link.text-footer`) which always carries
+   * IMDb + TMDb micro-buttons — having both skips the TMDb find/external_ids round-trips.
+   */
+  function extractLetterboxdPageIds() {
+    let imdb = null;
+    let tmdb = null;
+    let type = 'movie';
+
+    const footer = document.querySelector('p.text-link.text-footer');
+    const scopes = footer ? [footer, document] : [document];
+    for (const scope of scopes) {
+      if (!imdb) {
+        const imdbA = scope.querySelector('a[data-track-action="IMDb"], a[href*="imdb.com/title/"]');
+        const m = imdbA && String(imdbA.href || '').match(/imdb\.com\/title\/(tt\d+)/i);
+        if (m) imdb = m[1];
+      }
+      if (!tmdb) {
+        const tmdbA = scope.querySelector('a[data-track-action="TMDB"], a[href*="themoviedb.org/"]');
+        const m = tmdbA && String(tmdbA.href || '').match(/themoviedb\.org\/(movie|tv)\/(\d+)/i);
+        if (m) {
+          type = m[1].toLowerCase() === 'tv' ? 'tv' : 'movie';
+          tmdb = m[2];
+        }
+      }
+      if (imdb && tmdb) break;
+    }
+
+    if (!imdb || !tmdb) {
+      const html = document.documentElement?.innerHTML || '';
+      if (!imdb) {
+        const hm = html.match(/imdb\.com\/title\/(tt\d+)/i);
+        if (hm) imdb = hm[1];
+      }
+      if (!tmdb) {
+        const tm = html.match(/themoviedb\.org\/(movie|tv)\/(\d+)/i);
+        if (tm) {
+          type = tm[1].toLowerCase() === 'tv' ? 'tv' : 'movie';
+          tmdb = tm[2];
+        }
+      }
+    }
+
+    return { imdb, tmdb, type };
+  }
+
+  function extractLetterboxdTitleYear() {
+    const h1 = document.querySelector('h1.headline-1, h1.filmtitle, .film-title h1, h1');
+    let title = (h1?.textContent || '').trim() || null;
+    let year = null;
+    const yearLink = document.querySelector('.film-header-lockup .number a, small.metadata a[href*="/films/year/"], .releasedate a');
+    if (yearLink) {
+      const ym = (yearLink.textContent || '').match(/\b(19|20)\d{2}\b/);
+      if (ym) year = parseInt(ym[0], 10);
+    }
+    if (!year) {
+      const ym2 = (document.title || '').match(/\b(19|20)\d{2}\b/);
+      if (ym2) year = parseInt(ym2[0], 10);
+    }
+    if (title) title = title.replace(/\s*\(\d{4}\)\s*$/, '').trim();
+    return { title, year };
+  }
+
+  function openLetterboxdOverlay() {
+    if (document.querySelector('.tmdb-overlay')) {
+      document.querySelector('.tmdb-overlay')?.remove();
+      return;
+    }
+    const { imdb, tmdb, type } = extractLetterboxdPageIds();
+    const { title, year } = extractLetterboxdTitleYear();
+    if (imdb || tmdb || title) {
+      /* Pass both IDs when available so triggerTraktOverlay can skip find + external_ids. */
+      triggerTraktOverlay({
+        imdb: imdb || null,
+        tmdb: tmdb || null,
+        type: type || 'movie',
+        title,
+        year,
+      });
+      return;
+    }
+    showNotification('Could not find IMDb/TMDb info on this Letterboxd page.');
+  }
+
+  async function letterboxdHandler() {
+    if (!isLetterboxdFilmDetailPage()) return;
+
+    function getLetterboxdActionsPanel() {
+      return document.querySelector('#userpanel ul.js-actions-panel')
+        || document.querySelector('ul.js-actions-panel')
+        || document.querySelector('#userpanel .actions-panel');
+    }
+
+    /** Only Rate / sign-in count as anchors — Share alone means CSI hasn't filled the panel yet. */
+    function getLetterboxdInsertAnchor(panel) {
+      const rating = panel.querySelector('li[data-component-class="InstantRatingInput"]');
+      if (rating) return { node: rating, mode: 'after' };
+      const signIn = panel.querySelector('li.panel-signin');
+      if (signIn) return { node: signIn, mode: 'before' };
+      return null;
+    }
+
+    function ensureLetterboxdWatchButton() {
+      const panel = getLetterboxdActionsPanel();
+      if (!panel) return false;
+
+      const anchor = getLetterboxdInsertAnchor(panel);
+      if (!anchor) return false; /* still only Share (or empty) — wait */
+
+      let li = document.getElementById('tmdb-bttn-overlay-li');
+      if (!li) {
+        li = document.createElement('li');
+        li.className = 'react-component row-fill';
+        li.id = 'tmdb-bttn-overlay-li';
+
+        const bttn = document.createElement('button');
+        bttn.id = 'tmdb-bttn-overlay';
+        bttn.type = 'button';
+        bttn.className = 'menuitem -trigger _avoid-wrap';
+        bttn.setAttribute('role', 'menuitem');
+        setInnerHTML(bttn, '<span class="label">▶ Watch Now 😉</span>');
+        bttn.addEventListener('click', () => openLetterboxdOverlay());
+        li.appendChild(bttn);
+      }
+
+      /* Create or re-seat after Rate (or before sign-in) — fixes early insert under Share. */
+      if (anchor.mode === 'after') {
+        if (li.previousElementSibling !== anchor.node) anchor.node.after(li);
+      } else if (li.nextElementSibling !== anchor.node) {
+        panel.insertBefore(li, anchor.node);
+      }
+      return true;
+    }
+
+    let letterboxdPanelMo = null;
+    let letterboxdPanelTimer = null;
+    function stopLetterboxdPanelWatch() {
+      if (letterboxdPanelMo) {
+        try { letterboxdPanelMo.disconnect(); } catch (e) { /* ignore */ }
+        letterboxdPanelMo = null;
+      }
+      if (letterboxdPanelTimer) {
+        clearTimeout(letterboxdPanelTimer);
+        letterboxdPanelTimer = null;
+      }
+    }
+
+    function watchLetterboxdPanel() {
+      if (ensureLetterboxdWatchButton()) {
+        /* Keep watching briefly — React CSI can remount the Rate row after first paint. */
+        if (!letterboxdPanelMo) {
+          const root = document.querySelector('#userpanel') || getLetterboxdActionsPanel() || document.body;
+          letterboxdPanelMo = new MutationObserver(() => { ensureLetterboxdWatchButton(); });
+          letterboxdPanelMo.observe(root, { childList: true, subtree: true });
+          letterboxdPanelTimer = setTimeout(() => stopLetterboxdPanelWatch(), 20000);
+        }
+        return;
+      }
+
+      const root = document.querySelector('#userpanel') || document.body;
+      if (!letterboxdPanelMo) {
+        letterboxdPanelMo = new MutationObserver(() => {
+          if (ensureLetterboxdWatchButton()) {
+            /* Switch to the keep-alive window above on next tick */
+            stopLetterboxdPanelWatch();
+            watchLetterboxdPanel();
+          }
+        });
+        letterboxdPanelMo.observe(root, { childList: true, subtree: true });
+        letterboxdPanelTimer = setTimeout(() => {
+          stopLetterboxdPanelWatch();
+          if (!document.getElementById('tmdb-bttn-overlay')) {
+            showNotification('Failed to insert Play button on Letterboxd. You can use Shift+P to trigger the overlay manually.', 8000);
+          }
+        }, 20000);
+      }
+    }
+
+    watchLetterboxdPanel();
+    document.addEventListener('keydown', (e) => {
+      if (e.shiftKey && e.key.toLowerCase() === 'p') openLetterboxdOverlay();
+    });
+  }
+
+  /* ----------------------------------------------------
   * Action time
   * -------------------------------------------------- */
   if (isSearch() && currentSerpEngineEnabled()) {
     const _serpCfg = getActiveSurfaceConfig();
     const _serpOverlayMode = _serpCfg.surface === 'serp' && _serpCfg.displayMode === 'overlay';
 
-    /* Shift+P toggles the SERP overlay (matches IMDb/Trakt/Simkl/YTS). Installed regardless of
+    /* Shift+P toggles the SERP overlay (matches IMDb/Trakt/Simkl/Letterboxd/YTS). Installed regardless of
        the current mode so flipping displayMode via Settings stays interactive. */
     installSerpGlobalKeydownOnce();
 
@@ -4533,6 +4850,8 @@
     traktPageHandler();
   } else if (isSimkl && SETTINGS.enableOnSimklPage) {
     simklPageHandler();
+  } else if (isLetterboxd && SETTINGS.enableOnLetterboxdPage) {
+    letterboxdHandler();
   } else if (isYTS && SETTINGS.enableOnYTSPage) {
     ytsHandler();
   }
